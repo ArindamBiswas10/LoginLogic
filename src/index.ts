@@ -1,19 +1,28 @@
 import express from "express"
 import {z} from "zod"
 import bcrypt from "bcrypt"
+import jwt from "jsonwebtoken";
 import {UserModel} from "./db"
 const app = express();
+
+const JWT_SECRET = "mysecretkey";
 
 app.use(express.json());
 
 
-const userSchema = z.object({
+const registerSchema = z.object({
 	username: z.string().min(3).max(12),
 	password:z.string().min(6).max(20)
 });
 
+const loginSchema = z.object({
+	username:z.string().min(3).max(12),
+	password:z.string().min(6).max(20)
+}); 
+
+
 app.post("/api/v1/signup",async (req,res)=>{
-	const result = userSchema.safeParse(req.body);
+	const result = registerSchema.safeParse(req.body);
 	if(!result.success){
 		res.status(401).json({
 			message:"Validation error"
@@ -45,11 +54,39 @@ app.post("/api/v1/signup",async (req,res)=>{
 
 });
 
-app.post("/api/v1/signin",(req,res)=>{
+app.post("/api/v1/signin",async(req,res)=>{
+	const result = loginSchema.safeParse(req.body);
+	if(!result.success){
+		res.status(401).json({
+			message:"Validation error"
+		})
+		return;
+	}
 
+	const {username,password} = result.data;
+
+	const user = await UserModel.findOne({username})
+	if(!user){
+		res.status(401).json({
+			message:"User not found"
+		})
+		return;
+	}
+	
+	const isMatch = await bcrypt.compare(password,user.password);
+	if(!isMatch){
+		res.status(401).json({
+			message:"Password is incorrect"
+		})
+		return;
+	}
+
+	const token = jwt.sign({ userId: user._id },JWT_SECRET,{ expiresIn : "7d"});
+	res.json({message:"SignedIn successfully",token});
 });
 
 app.get("/api/v1/content",(req,res)=>{
+	
 
 });
 

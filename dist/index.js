@@ -6,15 +6,21 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = __importDefault(require("express"));
 const zod_1 = require("zod");
 const bcrypt_1 = __importDefault(require("bcrypt"));
+const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const db_1 = require("./db");
 const app = (0, express_1.default)();
+const JWT_SECRET = "mysecretkey";
 app.use(express_1.default.json());
-const userSchema = zod_1.z.object({
+const registerSchema = zod_1.z.object({
+    username: zod_1.z.string().min(3).max(12),
+    password: zod_1.z.string().min(6).max(20)
+});
+const loginSchema = zod_1.z.object({
     username: zod_1.z.string().min(3).max(12),
     password: zod_1.z.string().min(6).max(20)
 });
 app.post("/api/v1/signup", async (req, res) => {
-    const result = userSchema.safeParse(req.body);
+    const result = registerSchema.safeParse(req.body);
     if (!result.success) {
         res.status(401).json({
             message: "Validation error"
@@ -39,7 +45,31 @@ app.post("/api/v1/signup", async (req, res) => {
         message: "User signed in successfully"
     });
 });
-app.post("/api/v1/signin", (req, res) => {
+app.post("/api/v1/signin", async (req, res) => {
+    const result = loginSchema.safeParse(req.body);
+    if (!result.success) {
+        res.status(401).json({
+            message: "Validation error"
+        });
+        return;
+    }
+    const { username, password } = result.data;
+    const user = await db_1.UserModel.findOne({ username });
+    if (!user) {
+        res.status(401).json({
+            message: "User not found"
+        });
+        return;
+    }
+    const isMatch = await bcrypt_1.default.compare(password, user.password);
+    if (!isMatch) {
+        res.status(401).json({
+            message: "Password is incorrect"
+        });
+        return;
+    }
+    const token = jsonwebtoken_1.default.sign({ userId: user._id }, JWT_SECRET, { expiresIn: "7d" });
+    res.json({ message: "SignedIn successfully", token });
 });
 app.get("/api/v1/content", (req, res) => {
 });
